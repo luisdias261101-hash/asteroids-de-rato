@@ -52,7 +52,7 @@ let entreOndas = false;
 
 let asteroids = [];
 const qtdAsteroids = 5;
-const poderesDisponiveis = ["tiroDuplo", "escudo", "Lamina Cortante"];
+const poderesDisponiveis = ["tiroDuplo", "escudo", "lamina"];
 
 // === FUNÇÕES DO JOGO ===
 
@@ -226,7 +226,7 @@ function mostrarEscolherPoder() {
   const aplicarPoder = () => {
     if (poderSorteado === "tiroDuplo") habilidades.tiroDuplo = true;
     if (poderSorteado === "escudo") habilidades.escudo += 1;
-    if (poderSorteado === "Lamina Cortante") habilidades.laminas += 1;
+    if (poderSorteado === "lamina") habilidades.laminas += 1;
 
     document.removeEventListener("keydown", aplicarPoder);
     entreOndas = false;
