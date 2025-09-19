@@ -34,18 +34,56 @@ document.addEventListener("keydown", (event) => {
   if (keys.hasOwnProperty(event.key)) keys[event.key] = true;
 });
 
+// substituir o handler antigo por este
 document.addEventListener("keyup", (event) => {
+  // atualiza o estado das teclas (mantive seu comportamento)
   if (keys.hasOwnProperty(event.key)) keys[event.key] = false;
 
-  if (event.key === " ") {
-    tiros.push({
-      x: naveX + Math.sin(angulo) * 20,
-      y: naveY - Math.cos(angulo) * 20,
-      dx: Math.sin(angulo) * velocidadeTiro,
-      dy: -Math.cos(angulo) * velocidadeTiro
-    });
+  // verificação de Space mais confiável (event.code) com fallback pra event.key
+  if (event.code === "Space" || event.key === " ") {
+    // vetor de velocidade do tiro (mesmo que você usava)
+    const forwardDX = Math.sin(angulo) * velocidadeTiro;
+    const forwardDY = -Math.cos(angulo) * velocidadeTiro;
+
+    // ponto de spawn à frente da nave (igual ao seu)
+    const spawnX = naveX + Math.sin(angulo) * 20;
+    const spawnY = naveY - Math.cos(angulo) * 20;
+
+    if (habilidades.tiroDuplo) {
+      // distancia lateral entre os tiros (ajuste se quiser)
+      const offset = 10;
+
+      // vetor perpendicular à direção (é ortogonal ao forward)
+      const perpX = Math.cos(angulo);
+      const perpY = Math.sin(angulo);
+
+      // tiro lateral direito
+      tiros.push({
+        x: spawnX + perpX * offset,
+        y: spawnY + perpY * offset,
+        dx: forwardDX,
+        dy: forwardDY
+      });
+
+      // tiro lateral esquerdo
+      tiros.push({
+        x: spawnX - perpX * offset,
+        y: spawnY - perpY * offset,
+        dx: forwardDX,
+        dy: forwardDY
+      });
+    } else {
+      // tiro simples (como antes)
+      tiros.push({
+        x: spawnX,
+        y: spawnY,
+        dx: forwardDX,
+        dy: forwardDY
+      });
+    }
   }
 });
+
 
 let onda = 1;
 let entreOndas = false;
@@ -154,6 +192,10 @@ function resetarJogo() {
   velocidadeY = 0;
   angulo = 0;
   pontuacao = 0;
+  habilidades = { tiroDuplo: false, escudo: 0, laminas: 0 };
+  laminas = []; // limpar as laminas também
+  onda = 1;
+  entreOndas = false;
   invencivel = true;
   let tempoPiscar = 2000;
   let intervaloPiscar = setInterval(() => piscar = !piscar, 200);
@@ -254,6 +296,18 @@ function gameLoop() {
   ctx.fillText("Asteroids de Rato", 50, 50);
   ctx.font = "20px Arial";
   ctx.fillText("Pontuação: " + pontuacao, 50, 90);
+  ctx.fillText("Onda: " + onda, 50, 120);
+
+  if (habilidades.escudo > 0) {
+    ctx.fillStyle = "blue";
+    ctx.beginPath();
+    ctx.arc(50, 160, 10, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = "white";
+    ctx.font = "16px Arial";
+    ctx.fillText("x " + habilidades.escudo, 70, 165);
+  }
 
   // Entre ondas: mostrar tela de escolha
   if (entreOndas) {
