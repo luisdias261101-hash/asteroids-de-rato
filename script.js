@@ -28,62 +28,47 @@ let tiros = [];
 const velocidadeTiro = 7;
 let pontuacao = 0;
 
-let habilidades = { tiroDuplo: false, escudo: 0, laminas: 0 };
+let habilidades = { tiroDuplo: 1, escudo: 0, laminas: 0 };
+
+window.addEventListener("gamepadconnected", (event) => {
+  console.log("Controle conectado:", event.gamepad);
+});
+window.addEventListener("gamepaddisconnected", (event) => {
+  console.log("Controle desconectado:", event.gamepad);
+});
 
 document.addEventListener("keydown", (event) => {
   if (keys.hasOwnProperty(event.key)) keys[event.key] = true;
 });
 
-// substituir o handler antigo por este
+// Função de disparo reutilizável
+function dispararTiros() {
+  const forwardDX = Math.sin(angulo) * velocidadeTiro;
+  const forwardDY = -Math.cos(angulo) * velocidadeTiro;
+  const spawnX = naveX + Math.sin(angulo) * 20;
+  const spawnY = naveY - Math.cos(angulo) * 20;
+  const nTiros = habilidades.tiroDuplo || 1;
+  const offset = 10;
+  const perpX = Math.cos(angulo);
+  const perpY = Math.sin(angulo);
+
+  for (let i = 0; i < nTiros; i++) {
+    const desloc = (i - (nTiros - 1) / 2) * offset;
+    tiros.push({
+      x: spawnX + perpX * desloc,
+      y: spawnY + perpY * desloc,
+      dx: forwardDX,
+      dy: forwardDY
+    });
+  }
+}
+
 document.addEventListener("keyup", (event) => {
-  // atualiza o estado das teclas (mantive seu comportamento)
   if (keys.hasOwnProperty(event.key)) keys[event.key] = false;
-
-  // verificação de Space mais confiável (event.code) com fallback pra event.key
   if (event.code === "Space" || event.key === " ") {
-    // vetor de velocidade do tiro (mesmo que você usava)
-    const forwardDX = Math.sin(angulo) * velocidadeTiro;
-    const forwardDY = -Math.cos(angulo) * velocidadeTiro;
-
-    // ponto de spawn à frente da nave (igual ao seu)
-    const spawnX = naveX + Math.sin(angulo) * 20;
-    const spawnY = naveY - Math.cos(angulo) * 20;
-
-    if (habilidades.tiroDuplo) {
-      // distancia lateral entre os tiros (ajuste se quiser)
-      const offset = 10;
-
-      // vetor perpendicular à direção (é ortogonal ao forward)
-      const perpX = Math.cos(angulo);
-      const perpY = Math.sin(angulo);
-
-      // tiro lateral direito
-      tiros.push({
-        x: spawnX + perpX * offset,
-        y: spawnY + perpY * offset,
-        dx: forwardDX,
-        dy: forwardDY
-      });
-
-      // tiro lateral esquerdo
-      tiros.push({
-        x: spawnX - perpX * offset,
-        y: spawnY - perpY * offset,
-        dx: forwardDX,
-        dy: forwardDY
-      });
-    } else {
-      // tiro simples (como antes)
-      tiros.push({
-        x: spawnX,
-        y: spawnY,
-        dx: forwardDX,
-        dy: forwardDY
-      });
-    }
+    dispararTiros();
   }
 });
-
 
 let onda = 1;
 let entreOndas = false;
@@ -91,6 +76,18 @@ let entreOndas = false;
 let asteroids = [];
 const qtdAsteroids = 5;
 const poderesDisponiveis = ["tiroDuplo", "escudo", "lamina"];
+
+// Nomes das habilidades
+const nomesHabilidades = {
+  tiroDuplo: "Mais um canhão",
+  escudo: "Escudo protetor",
+  lamina: "Lâmina giratória"
+};
+
+// Variáveis para lidar com gamepad edge-detection e confirmação
+let botaoTiroAnterior = false;      // mantém estado do botão de tiro entre frames
+let botaoConfirmAnterior = false;   // mantém estado de confirmação de poder
+let escolherPoderConfirm = null;    // função preenchida quando entreOndas=true
 
 // === FUNÇÕES DO JOGO ===
 
@@ -141,9 +138,9 @@ function criarAsteroids(qtd = qtdAsteroids) {
       y = Math.random() * canvas.height;
       distancia = Math.hypot(x - naveX, y - naveY);
     } while (distancia < 150);
-    let velocidade = Math.random() * 2 + 1;
+    let vel = Math.random() * 2 + 1;
     let ang = Math.random() * Math.PI * 2;
-    asteroids.push({ x, y, dx: Math.cos(ang) * velocidade, dy: Math.sin(ang) * velocidade, raio });
+    asteroids.push({ x, y, dx: Math.cos(ang) * vel, dy: Math.sin(ang) * vel, raio });
   }
 }
 
@@ -192,8 +189,8 @@ function resetarJogo() {
   velocidadeY = 0;
   angulo = 0;
   pontuacao = 0;
-  habilidades = { tiroDuplo: false, escudo: 0, laminas: 0 };
-  laminas = []; // limpar as laminas também
+  habilidades = { tiroDuplo: 1, escudo: 0, laminas: 0 };
+  laminas = [];
   onda = 1;
   entreOndas = false;
   invencivel = true;
@@ -263,20 +260,32 @@ function checarLaminasAsteroids() {
 // === ESCOLHA DE PODER ===
 function mostrarEscolherPoder() {
   entreOndas = true;
-  poderSorteado = poderesDisponiveis[Math.floor(Math.random() * poderesDisponiveis.length)];
+  let listaPoderes = [...poderesDisponiveis];
+  if (habilidades.tiroDuplo >= 8) listaPoderes = listaPoderes.filter(p => p !== "tiroDuplo");
+  poderSorteado = listaPoderes[Math.floor(Math.random() * listaPoderes.length)];
 
-  const aplicarPoder = () => {
-    if (poderSorteado === "tiroDuplo") habilidades.tiroDuplo = true;
+  // define função global que será chamada tanto por teclado quanto joystick
+  escolherPoderConfirm = () => {
+    if (poderSorteado === "tiroDuplo" && habilidades.tiroDuplo < 8) {
+      // dobrar número de canhões: 1 -> 2 -> 4 -> 8
+      habilidades.tiroDuplo = Math.min(8, habilidades.tiroDuplo * 2);
+    }
     if (poderSorteado === "escudo") habilidades.escudo += 1;
     if (poderSorteado === "lamina") habilidades.laminas += 1;
 
-    document.removeEventListener("keydown", aplicarPoder);
+    // cleanup
+    document.removeEventListener("keydown", tecladoConfirmHandler);
+    escolherPoderConfirm = null;
     entreOndas = false;
     onda++;
     iniciarOnda();
   };
 
-  document.addEventListener("keydown", aplicarPoder);
+  // keyboard confirmation wired to the same function
+  function tecladoConfirmHandler() {
+    if (escolherPoderConfirm) escolherPoderConfirm();
+  }
+  document.addEventListener("keydown", tecladoConfirmHandler);
 }
 
 function iniciarOnda() {
@@ -285,10 +294,53 @@ function iniciarOnda() {
   entreOndas = false;
 }
 
+// LER GAMEPAD (sem travamento)
+function lerControle() {
+  const gamepads = navigator.getGamepads ? navigator.getGamepads() : [];
+  const gp = gamepads[0];
+  if (!gp) {
+    // sem controle conectado -> nada a fazer
+    botaoTiroAnterior = false;
+    botaoConfirmAnterior = false;
+    return;
+  }
+
+  const eixoX = gp.axes[0];
+  const eixoY = gp.axes[1];
+  const botaoA = gp.buttons[0].pressed;
+
+  // mover/rotacionar
+  if (eixoX < -0.2) angulo -= giro;
+  if (eixoX > 0.2) angulo += giro;
+  if (eixoY < -0.2) {
+    velocidadeX += Math.sin(angulo) * velocidade;
+    velocidadeY -= Math.cos(angulo) * velocidade;
+  }
+
+  // disparo: somente quando botão A passar de falso -> true
+  const botaoTiroAtual = botaoA;
+  if (botaoTiroAtual && !botaoTiroAnterior) {
+    dispararTiros();
+  }
+  botaoTiroAnterior = botaoTiroAtual;
+
+  // confirmação de poder (se estivermos entre ondas)
+  const qualquerBotao = gp.buttons.some(b => b.pressed);
+  const botaoConfirmAtual = qualquerBotao;
+  if (entreOndas && botaoConfirmAtual && !botaoConfirmAnterior) {
+    // chama a função que a escolha criou (se existir)
+    if (typeof escolherPoderConfirm === "function") escolherPoderConfirm();
+  }
+  botaoConfirmAnterior = botaoConfirmAtual;
+}
+
 // === LOOP PRINCIPAL ===
 function gameLoop() {
   ctx.fillStyle = "black";
   ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  // lê controle (gamepad)
+  lerControle();
 
   // HUD
   ctx.fillStyle = "white";
@@ -303,7 +355,6 @@ function gameLoop() {
     ctx.beginPath();
     ctx.arc(50, 160, 10, 0, Math.PI * 2);
     ctx.fill();
-
     ctx.fillStyle = "white";
     ctx.font = "16px Arial";
     ctx.fillText("x " + habilidades.escudo, 70, 165);
@@ -314,8 +365,8 @@ function gameLoop() {
     ctx.fillStyle = "yellow";
     ctx.font = "40px Arial";
     ctx.fillText("Você venceu a onda " + (onda - 1), canvas.width / 2 - 200, canvas.height / 2 - 50);
-    ctx.fillText("Pressione qualquer tecla para escolher seu poder", canvas.width / 2 - 250, canvas.height / 2);
-    ctx.fillText("Poder disponível: " + poderSorteado, canvas.width / 2 - 100, canvas.height / 2 + 50);
+    ctx.fillText("Pressione qualquer tecla / botão para escolher seu poder", canvas.width / 2 - 350, canvas.height / 2);
+    ctx.fillText("Poder disponível: " + (nomesHabilidades[poderSorteado] || poderSorteado), canvas.width / 2 - 100, canvas.height / 2 + 50);
     requestAnimationFrame(gameLoop);
     return;
   }
@@ -357,3 +408,5 @@ function gameLoop() {
 // === INICIAR ===
 criarAsteroids();
 gameLoop();
+
+
